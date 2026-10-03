@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVDA Live Tracker</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #131a22;
+    --border: #223140;
+    --ink: #e7edf3;
+    --dim: #8ea0b3;
+    --up: #2ecc71;
+    --down: #ff5c5c;
+    --accent: #76b900; /* nvidia green */
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    padding: 20px 16px 60px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+  header h1 { font-size: 22px; margin: 0; }
+  header .sub { color: var(--dim); font-size: 13px; }
+
+  .price-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin: 18px 0;
+  }
+  .price-row { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+  .price { font-size: 48px; font-weight: 700; letter-spacing: -1px; }
+  .change { font-size: 18px; font-weight: 600; padding-bottom: 8px; }
+  .change.up { color: var(--up); }
+  .change.down { color: var(--down); }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+    font-size: 13px;
+  }
+  .meta-grid div span { display: block; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .status { font-size: 12px; color: var(--dim); margin-top: 10px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  section.card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin: 18px 0;
+  }
+  section.card h2 { margin-top: 0; font-size: 17px; }
+  ol, ul { padding-left: 20px; }
+  li { margin: 8px 0; line-height: 1.5; }
+  .method { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+  .method h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
+
+  .trade-card { border-color: var(--accent); }
+  .wallet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    background: var(--accent); color: #06210a; border: none; border-radius: 8px;
+    padding: 10px 16px; font-weight: 700; font-size: 14px; cursor: pointer;
+  }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .addr { font-family: monospace; font-size: 13px; color: var(--dim); }
+  .balances { display: flex; gap: 18px; margin-top: 10px; font-size: 13px; flex-wrap: wrap; }
+  .balances b { color: var(--ink); }
+  .trade-panel { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 16px; }
+  .trade-panel h3 { margin: 0 0 10px; font-size: 15px; }
+  .field-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+  .field-row input, .field-row select {
+    background: #0d1319; border: 1px solid var(--border); color: var(--ink);
+    border-radius: 8px; padding: 9px 10px; font-size: 14px; flex: 1; min-width: 90px;
+  }
+  .quote-box {
+    background: #0d1319; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; margin: 10px 0; font-size: 13px; color: var(--dim); min-height: 18px;
+  }
+  .tx-log { font-size: 12px; margin-top: 10px; line-height: 1.6; word-break: break-all; }
+  .tx-log a { color: var(--accent); }
+  .tag { display: inline-block; background: #0d1319; border: 1px solid var(--border); border-radius: 100px; padding: 2px 10px; font-size: 11px; color: var(--dim); margin-bottom: 8px; }
+
+  .warning {
+    background: #2a1414;
+    border: 1px solid #5c2626;
+    color: #ffb4b4;
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-size: 13px;
+    line-height: 1.5;
+    margin-top: 18px;
+  }
+  .warning strong { color: #ff8a8a; }
+  footer { text-align: center; color: var(--dim); font-size: 12px; margin-top: 30px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>NVIDIA Corp — NVDA</h1>
+    <span class="sub">NASDAQ</span>
+  </header>
+
+  <div class="price-card">
+    <div class="price-row">
+      <div class="price" id="price">—</div>
+      <div class="change" id="change">—</div>
+    </div>
+    <div class="meta-grid">
+      <div><span>Prev Close</span><b id="prevClose">—</b></div>
+      <div><span>Day High</span><b id="dayHigh">—</b></div>
+      <div><span>Day Low</span><b id="dayLow">—</b></div>
+      <div><span>Volume</span><b id="volume">—</b></div>
+    </div>
+    <div class="status"><span class="dot"></span><span id="status">connecting…</span></div>
+  </div>
+
+  <section class="card">
+    <h2>How shorting NVDA actually works</h2>
+    <p>Shorting means selling borrowed shares now, betting the price falls, then buying them back later ("covering") to return the shares — you pocket the difference, or eat the loss if price rises instead.</p>
+
+    <div class="method">
+      <h3>1. Classic margin short</h3>
+      <ol>
+        <li>Open / use a margin-enabled brokerage account (Fidelity, Schwab, IBKR, etc. — margin approval is a separate step from a regular cash account).</li>
+        <li>Search NVDA, choose "Sell Short" as the order type (not a regular Sell — you need to own zero shares first).</li>
+        <li>Broker borrows shares from another client or a lender and sells them at the current market price into your account as a negative ("short") position.</li>
+        <li>You now owe the broker shares. A borrow fee (and margin interest) accrues daily while the position is open.</li>
+        <li>To close it: place a "Buy to Cover" order. If NVDA is lower than your entry, you profit the difference (minus fees); if higher, you lose the difference.</li>
+      </ol>
+    </div>
+
+    <div class="method">
+      <h3>2. Buy put options (defined risk)</h3>
+      <ol>
+        <li>Get options approval on your brokerage account.</li>
+        <li>Buy a NVDA put option (right to sell at a fixed strike price before expiry).</li>
+        <li>If NVDA drops below strike minus premium, the put gains value; you can sell the put itself for profit — no need to ever touch real shares.</li>
+        <li>Max loss is capped at the premium you paid, unlike a naked margin short which has theoretically unlimited loss.</li>
+      </ol>
+    </div>
+
+    <div class="method">
+      <h3>3. Inverse / leveraged ETFs</h3>
+      <p>Some funds move opposite to a stock or index (or opposite Nvidia-heavy semiconductor indexes). Buying one of these in a normal cash account gives short-like exposure without a margin account or borrow fees — but tracking error and leverage decay make them poor for holding more than a few days.</p>
+    </div>
+
+    <div class="warning">
+      <strong>This is not financial advice.</strong> Shorting a stock outright carries unlimited loss potential — if NVDA keeps rising, your losses have no ceiling, and your broker can force-close ("margin call") your position at the worst possible time. Borrow fees, margin interest, and short-squeeze risk (a stock spiking hard because too many people are short at once) all apply. Options can also expire worthless, losing 100% of the premium. Understand the mechanics fully, size positions small, and consider talking to a licensed financial advisor before opening any short position.
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>How to short NVDA using crypto rails</h2>
+    <p>NVDA itself now exists on-chain as tokenized stock — specifically as an SPL token called <b>NVDAx</b> living natively on the <b>Solana</b> blockchain (Backed Finance's xStocks, custodied 1:1 against real NVDA shares) — so you can take a crypto-native short on the real stock using ordinary Solana wallets and DEXs, not just BTC/ETH.</p>
+
+    <div class="method">
+      <h3>1. Tokenized-equity NVDA perpetual (Kraken xStocks)</h3>
+      <ol>
+        <li>Kraken runs regulated tokenized-equity perpetual futures on <b>NVDAx</b> (their on-chain NVDA token) for eligible non-US clients in 110+ countries, trading 24/7 with leverage up to ~20x.</li>
+        <li>Open the NVDAx perpetual market, deposit USDT/USDC collateral, and click "Short" directly — no separate borrow step, same mechanics as a BTC perp but the underlying price feed tracks real NVDA.</li>
+        <li>Funding-rate and liquidation mechanics work exactly like a normal crypto perp (see the funding-rate risk below) — the only difference is the reference price is NVDA's.</li>
+        <li>Because it trades after US market hours, tokenized NVDA perps often move first and act as a leading indicator for where NVDA opens the next trading day.</li>
+      </ol>
+    </div>
+
+    <div class="method">
+      <h3>2. Sell NVDAx you hold, buy it back lower (spot, no leverage)</h3>
+      <p>Get a Solana wallet (Phantom, Solflare, Backpack) — no exchange account or KYC. If NVDAx is sitting in your wallet, sell it now on <b>Jupiter Aggregator</b> or <b>Raydium</b> for USDC, then buy it back later if the price drops. No borrowing, no liquidation risk — just timing the spot price. It isn't a true short (you need to already hold the token, and there's no payout if you don't), but it's the zero-liquidation-risk version of the idea, and it's the piece this page can actually execute for you below.</p>
+    </div>
+
+    <div class="method">
+      <h3>3. Real Jupiter Lend market: NVDAx as collateral to borrow USDC</h3>
+      <p>Checked against Jupiter Lend's live vault list directly: NVDAx currently works as <b>collateral only</b> — you can deposit it and borrow USDC against it, but no venue we could find lets you <i>borrow NVDAx itself</i> yet. So a fully decentralized "borrow the share, sell it" short isn't live on Solana right now — that gap closes the moment a protocol opens an NVDAx borrow side. Until then, this collateral-borrow flow is real, working DeFi (also executable below), just not a short by itself.</p>
+    </div>
+
+    <div class="warning">
+      <strong>This is not financial advice.</strong> Tokenized NVDA perpetuals still carry standard crypto-perp risk: leverage-driven liquidation on a fast move, funding-rate bleed on a crowded short, and counterparty/regulatory risk from whichever exchange issues and settles the token. NVDAx liquidity on Solana DEXs is much thinner than SOL or major pairs — expect real slippage on size, and de-peg risk (the token trading away from real NVDA, or Backed freezing redemptions) is possible. Solana DeFi lending (Jupiter Lend, Kamino) carries smart-contract and oracle risk on top of liquidation risk. Only risk capital you can fully afford to lose, and consider a licensed advisor before trading tokenized-equity derivatives.
+    </div>
+  </section>
+
+  <section class="card trade-card">
+    <span class="tag">mainnet · real funds</span>
+    <h2>Trade NVDAx right here</h2>
+    <div class="warning" style="margin-top:0">
+      <strong>This signs and sends real Solana mainnet transactions.</strong> Your wallet — not this page — holds your keys; every transaction shows up in your wallet's own approval popup before anything is sent, and you can reject it there. This is unaudited example code: check every quote and amount yourself before approving, and only use funds you can afford to lose.
+    </div>
+
+    <div class="wallet-row">
+      <div>
+        <button class="btn" id="connect-btn">Connect Phantom Wallet</button>
+        <div class="addr" id="wallet-addr"></div>
+      </div>
+      <button class="btn secondary" id="refresh-btn" style="display:none">Refresh balances</button>
+    </div>
+    <div class="balances" id="balances" style="display:none">
+      <div>NVDAx: <b id="bal-nvdax">—</b></div>
+      <div>USDC: <b id="bal-usdc">—</b></div>
+      <div>SOL: <b id="bal-sol">—</b></div>
+    </div>
+
+    <div class="trade-panel" id="swap-panel" style="display:none">
+      <h3>Swap (Jupiter Aggregator)</h3>
+      <div class="field-row">
+        <select id="swap-dir">
+          <option value="sell">Sell NVDAx → USDC</option>
+          <option value="buy">Buy NVDAx with USDC</option>
+        </select>
+        <input type="number" id="swap-amount" placeholder="Amount" min="0" step="any">
+      </div>
+      <div class="field-row">
+        <button class="btn secondary" id="quote-btn">Get quote</button>
+        <button class="btn" id="swap-btn" disabled>Sign &amp; send swap</button>
+      </div>
+      <div class="quote-box" id="swap-quote">No quote yet.</div>
+      <div class="tx-log" id="swap-log"></div>
+    </div>
+
+    <div class="trade-panel" id="lend-panel" style="display:none">
+      <h3>Jupiter Lend — deposit NVDAx, borrow USDC</h3>
+      <div class="field-row">
+        <input type="number" id="lend-collateral" placeholder="NVDAx to deposit as collateral" min="0" step="any">
+        <input type="number" id="lend-borrow" placeholder="USDC to borrow (0 = deposit only)" min="0" step="any">
+      </div>
+      <div class="field-row">
+        <button class="btn" id="lend-btn">Sign &amp; send</button>
+      </div>
+      <div class="quote-box" id="lend-status">No open NVDAx position found yet — connect your wallet first.</div>
+      <div class="tx-log" id="lend-log"></div>
+    </div>
+  </section>
+
+  <footer>Price via Yahoo Finance, refreshed every 5s. Delayed / best-effort — do not use for execution.</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.0/lib/index.iife.min.js"></script>
+<script>
+const fmt = (n, d = 2) => (n === null || n === undefined) ? '—' : Number(n).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const fmtVol = (n) => (n === null || n === undefined) ? '—' : Number(n).toLocaleString();
+
+async function tick() {
+  try {
+    const res = await fetch('/api/quote');
+    const q = await res.json();
+    if (q.error) throw new Error(q.error);
+
+    document.getElementById('price').textContent = '$' + fmt(q.price);
+    const changeEl = document.getElementById('change');
+    const sign = q.change >= 0 ? '+' : '';
+    changeEl.textContent = `${sign}${fmt(q.change)} (${sign}${fmt(q.changePct)}%)`;
+    changeEl.className = 'change ' + (q.change >= 0 ? 'up' : 'down');
+
+    document.getElementById('prevClose').textContent = '$' + fmt(q.prevClose);
+    document.getElementById('dayHigh').textContent = '$' + fmt(q.dayHigh);
+    document.getElementById('dayLow').textContent = '$' + fmt(q.dayLow);
+    document.getElementById('volume').textContent = fmtVol(q.volume);
+
+    const asOf = q.asOf ? new Date(q.asOf * 1000).toLocaleTimeString() : '—';
+    document.getElementById('status').textContent = `last trade ${asOf} · refreshed ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    document.getElementById('status').textContent = 'update failed — retrying…';
+  }
+}
+
+tick();
+setInterval(tick, 5000);
+
+// ── Live NVDAx trading (Solana mainnet) ──────────────────────────────
+const NVDAX_MINT = 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh';
+const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const NVDAX_DECIMALS = 8;
+const USDC_DECIMALS = 6;
+const NVDAX_LEND_VAULT_ID = 80; // NVDAx collateral -> USDC borrow, "main" market
+const RPC_ENDPOINT = 'https://api.mainnet-beta.solana.com';
+const SWAP_API = 'https://lite-api.jup.ag/swap/v1';
+const LEND_API = 'https://api.jup.ag/lend/v1';
+
+let connection = null;
+let walletPubkey = null; // solanaWeb3.PublicKey
+
+function toBaseUnits(uiAmount, decimals) {
+  const [whole, frac = ''] = String(uiAmount).split('.');
+  const fracPadded = (frac + '0'.repeat(decimals)).slice(0, decimals);
+  return BigInt((whole || '0') + fracPadded).toString();
+}
+function fromBaseUnits(baseAmount, decimals) {
+  const s = BigInt(baseAmount).toString().padStart(decimals + 1, '0');
+  const whole = s.slice(0, -decimals) || '0';
+  const frac = s.slice(-decimals);
+  return `${whole}.${frac}`;
+}
+function base64ToBytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function explorerLink(sig) { return `https://solscan.io/tx/${sig}`; }
+function logTx(elId, label, sig) {
+  const el = document.getElementById(elId);
+  el.innerHTML = `${label}: <a href="${explorerLink(sig)}" target="_blank" rel="noopener">${sig.slice(0, 20)}…</a><br>` + el.innerHTML;
+}
+
+async function connectWallet() {
+  if (!window.solana || !window.solana.isPhantom) {
+    alert('Phantom wallet not found. Install the Phantom browser extension first.');
+    return;
+  }
+  try {
+    const resp = await window.solana.connect();
+    walletPubkey = resp.publicKey;
+    connection = new solanaWeb3.Connection(RPC_ENDPOINT, 'confirmed');
+    document.getElementById('wallet-addr').textContent = walletPubkey.toBase58();
+    document.getElementById('connect-btn').textContent = 'Connected';
+    document.getElementById('connect-btn').disabled = true;
+    document.getElementById('refresh-btn').style.display = '';
+    document.getElementById('balances').style.display = '';
+    document.getElementById('swap-panel').style.display = '';
+    document.getElementById('lend-panel').style.display = '';
+    await refreshBalances();
+    await refreshLendPosition();
+  } catch (e) {
+    alert('Wallet connection failed: ' + e.message);
+  }
+}
+
+async function refreshBalances() {
+  if (!walletPubkey) return;
+  try {
+    const solLamports = await connection.getBalance(walletPubkey);
+    document.getElementById('bal-sol').textContent = fmt(solLamports / 1e9, 4);
+  } catch (e) { document.getElementById('bal-sol').textContent = 'n/a'; }
+
+  for (const [mint, elId, decimals] of [[NVDAX_MINT, 'bal-nvdax', NVDAX_DECIMALS], [USDC_MINT, 'bal-usdc', USDC_DECIMALS]]) {
+    try {
+      const resp = await connection.getParsedTokenAccountsByOwner(walletPubkey, { mint: new solanaWeb3.PublicKey(mint) });
+      const amount = resp.value.length ? resp.value[0].account.data.parsed.info.tokenAmount.uiAmount : 0;
+      document.getElementById(elId).textContent = fmt(amount || 0, 4);
+    } catch (e) { document.getElementById(elId).textContent = 'n/a'; }
+  }
+}
+
+async function signAndSend(txBase64) {
+  const bytes = base64ToBytes(txBase64);
+  const tx = solanaWeb3.VersionedTransaction.deserialize(bytes);
+  const { signature } = await window.solana.signAndSendTransaction(tx);
+  return signature;
+}
+
+async function getSwapQuote() {
+  const dir = document.getElementById('swap-dir').value;
+  const amountUi = document.getElementById('swap-amount').value;
+  const quoteBox = document.getElementById('swap-quote');
+  if (!amountUi || Number(amountUi) <= 0) { quoteBox.textContent = 'Enter an amount first.'; return null; }
+
+  const inputMint = dir === 'sell' ? NVDAX_MINT : USDC_MINT;
+  const outputMint = dir === 'sell' ? USDC_MINT : NVDAX_MINT;
+  const inDecimals = dir === 'sell' ? NVDAX_DECIMALS : USDC_DECIMALS;
+  const outDecimals = dir === 'sell' ? USDC_DECIMALS : NVDAX_DECIMALS;
+  const amount = toBaseUnits(amountUi, inDecimals);
+
+  quoteBox.textContent = 'Fetching quote…';
+  try {
+    const url = `${SWAP_API}/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}&slippageBps=50`;
+    const res = await fetch(url);
+    const q = await res.json();
+    if (q.error) throw new Error(q.error);
+    const outUi = fromBaseUnits(q.outAmount, outDecimals);
+    quoteBox.innerHTML = `≈ <b>${fmt(outUi, 4)}</b> ${dir === 'sell' ? 'USDC' : 'NVDAx'} · price impact ${fmt(Number(q.priceImpactPct) * 100, 3)}%`;
+    document.getElementById('swap-btn').disabled = false;
+    return q;
+  } catch (e) {
+    quoteBox.textContent = 'Quote failed: ' + e.message;
+    document.getElementById('swap-btn').disabled = true;
+    return null;
+  }
+}
+
+async function executeSwap() {
+  if (!walletPubkey) return;
+  const quote = await getSwapQuote();
+  if (!quote) return;
+  if (!confirm('This will sign and send a REAL swap transaction on Solana mainnet. Continue?')) return;
+  try {
+    const res = await fetch(`${SWAP_API}/swap`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quoteResponse: quote, userPublicKey: walletPubkey.toBase58(), wrapAndUnwrapSol: true }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    const sig = await signAndSend(data.swapTransaction);
+    logTx('swap-log', 'Swap sent', sig);
+    setTimeout(refreshBalances, 4000);
+  } catch (e) {
+    document.getElementById('swap-log').innerHTML = 'Swap failed: ' + e.message + '<br>' + document.getElementById('swap-log').innerHTML;
+  }
+}
+
+async function refreshLendPosition() {
+  if (!walletPubkey) return;
+  const statusBox = document.getElementById('lend-status');
+  try {
+    const res = await fetch(`${LEND_API}/borrow/positions?users=${walletPubkey.toBase58()}&market=main`);
+    const positions = await res.json();
+    const pos = (positions || []).find(p => p.vaultId === NVDAX_LEND_VAULT_ID);
+    if (pos) {
+      statusBox.dataset.positionId = pos.id;
+      statusBox.textContent = `Open position #${pos.id}: ${fmt(fromBaseUnits(pos.supply, NVDAX_DECIMALS), 4)} NVDAx supplied, ${fmt(fromBaseUnits(pos.borrow, USDC_DECIMALS), 2)} USDC borrowed.`;
+    } else {
+      statusBox.dataset.positionId = '0';
+      statusBox.textContent = 'No open NVDAx position yet — first deposit creates one.';
+    }
+  } catch (e) {
+    statusBox.textContent = 'Could not load position: ' + e.message;
+  }
+}
+
+async function executeLendOperate() {
+  if (!walletPubkey) return;
+  const colUi = document.getElementById('lend-collateral').value || '0';
+  const debtUi = document.getElementById('lend-borrow').value || '0';
+  if (Number(colUi) <= 0 && Number(debtUi) <= 0) { alert('Enter a collateral and/or borrow amount.'); return; }
+  const positionId = Number(document.getElementById('lend-status').dataset.positionId || '0');
+
+  if (!confirm(`This deposits ${colUi} NVDAx as collateral and borrows ${debtUi} USDC in a REAL Jupiter Lend transaction. Continue?`)) return;
+  try {
+    const res = await fetch(`${LEND_API}/borrow/operate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        vaultId: NVDAX_LEND_VAULT_ID,
+        positionId,
+        signer: walletPubkey.toBase58(),
+        colAmount: toBaseUnits(colUi, NVDAX_DECIMALS),
+        debtAmount: toBaseUnits(debtUi, USDC_DECIMALS),
+      }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    const sig = await signAndSend(data.transaction);
+    logTx('lend-log', 'Lend operate sent', sig);
+    setTimeout(() => { refreshBalances(); refreshLendPosition(); }, 4000);
+  } catch (e) {
+    document.getElementById('lend-log').innerHTML = 'Operate failed: ' + e.message + '<br>' + document.getElementById('lend-log').innerHTML;
+  }
+}
+
+document.getElementById('connect-btn').addEventListener('click', connectWallet);
+document.getElementById('refresh-btn').addEventListener('click', refreshBalances);
+document.getElementById('quote-btn').addEventListener('click', getSwapQuote);
+document.getElementById('swap-btn').addEventListener('click', executeSwap);
+document.getElementById('lend-btn').addEventListener('click', executeLendOperate);
+</script>
+</body>
+</html>
